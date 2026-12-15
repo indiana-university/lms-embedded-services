@@ -62,6 +62,8 @@ public class OAuth2ConsentControllerAdvice {
     static final String PENDING_COURSE_ID_SESSION_KEY = "canvas_oauth2_pending_course_id";
     static final String PENDING_TOOL_ID_SESSION_KEY = "canvas_oauth2_pending_tool_id";
     static final String PENDING_LAUNCH_PATH_SESSION_KEY = "canvas_oauth2_pending_launch_path";
+    /** Spring Security's OAuth2 callback path, which {@code OAuth2CallbackController} also maps. */
+    static final String CALLBACK_PATH_PREFIX = "/login/oauth2/code/";
 
     @Autowired
     private CanvasOAuth2Registration canvasOAuth2Registration = null;
@@ -114,12 +116,20 @@ public class OAuth2ConsentControllerAdvice {
     @ExceptionHandler(OAuth2AuthorizationException.class)
     public ModelAndView handleOAuth2AuthorizationException(HttpServletRequest request, OAuth2AuthorizationException exception) {
         log.warn("Canvas OAuth2 authorization failed: {}", exception.getError(), exception);
-        // Deliberately does NOT call rememberPendingLaunchPath: this handler runs on the OAuth2
-        // callback request itself (/login/oauth2/code/...) when the token exchange fails, not on the
-        // tool's original launch request - capturing *this* request's own URI here would clobber the
-        // already-remembered launch path (from handleClientAuthorizationRequired) with the callback
-        // URL instead.
         rememberPendingLaunchClaims(request);
+        // This handler runs in two quite different situations:
+        // - On the OAuth2 callback request itself (/login/oauth2/code/...) when the token exchange
+        //   fails. Capturing *that* URI would clobber the launch path already remembered by
+        //   handleClientAuthorizationRequired with the callback URL, so it must be skipped there.
+        // - On the tool's own launch request, when a stored token's refresh is rejected (e.g.
+        //   "[invalid_grant] refresh_token not found" after a Canvas beta/test data refresh or a
+        //   revoked integration). Spring has already deleted the stored authorization by then, so this
+        //   is effectively a fresh consent and the launch path MUST be remembered - otherwise the
+        //   callback has nowhere in the tool to return to and falls back to a Canvas URL, which (with
+        //   consent now running inside the tool's iframe) nests a second copy of Canvas in the frame.
+        if (!isCallbackRequest(request)) {
+            rememberPendingLaunchPath(request);
+        }
         return buildConnectView(canvasOAuth2Registration.getRegistrationId());
     }
 
@@ -152,6 +162,11 @@ public class OAuth2ConsentControllerAdvice {
                 ? request.getRequestURI() + "?" + queryString
                 : request.getRequestURI();
         request.getSession().setAttribute(PENDING_LAUNCH_PATH_SESSION_KEY, launchPath);
+    }
+
+    private boolean isCallbackRequest(HttpServletRequest request) {
+        String requestUri = request.getRequestURI();
+        return requestUri != null && requestUri.startsWith(request.getContextPath() + CALLBACK_PATH_PREFIX);
     }
 
     ModelAndView buildConnectView(String registrationId) {

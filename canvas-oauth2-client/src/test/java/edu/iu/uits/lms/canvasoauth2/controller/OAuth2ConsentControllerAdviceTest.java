@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.ClientAuthorizationException;
 import org.springframework.security.oauth2.client.ClientAuthorizationRequiredException;
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -161,6 +162,45 @@ class OAuth2ConsentControllerAdviceTest {
         assertEquals("connectCanvas", mav.getViewName());
         assertEquals("/oauth2/authorization/" + REGISTRATION_ID, mav.getModel().get("authorizationUri"));
         assertEquals("course-456", request.getSession().getAttribute(OAuth2ConsentControllerAdvice.PENDING_COURSE_ID_SESSION_KEY));
+    }
+
+    @Test
+    void handleOAuth2AuthorizationException_refreshRejectedDuringLaunch_remembersLaunchPath() {
+        // The reported double-course-nav bug: a launch whose stored refresh token Canvas no longer
+        // recognizes (e.g. after a beta data refresh) fails with invalid_grant on the launch request
+        // itself. Without the launch path, the callback fell back to redirecting the iframe to the
+        // Canvas course page.
+        OidcAuthenticationToken token = TestUtils.buildToken("userId", "course-456", LTIConstants.INSTRUCTOR_AUTHORITY);
+        SecurityContextHolder.getContext().setAuthentication(token);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRequestURI("/app/launch");
+        ClientAuthorizationException exception = new ClientAuthorizationException(
+                new OAuth2Error("invalid_grant", "refresh_token not found", null), REGISTRATION_ID);
+
+        ModelAndView mav = advice.handleOAuth2AuthorizationException(request, exception);
+
+        assertEquals("connectCanvas", mav.getViewName());
+        assertEquals("/app/launch",
+                request.getSession().getAttribute(OAuth2ConsentControllerAdvice.PENDING_LAUNCH_PATH_SESSION_KEY));
+        assertEquals("course-456", request.getSession().getAttribute(OAuth2ConsentControllerAdvice.PENDING_COURSE_ID_SESSION_KEY));
+    }
+
+    @Test
+    void handleOAuth2AuthorizationException_callbackUnderContextPath_doesNotOverwriteRememberedLaunchPath() {
+        OidcAuthenticationToken token = TestUtils.buildToken("userId", "course-456", LTIConstants.INSTRUCTOR_AUTHORITY);
+        SecurityContextHolder.getContext().setAuthentication(token);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setContextPath("/ctx");
+        request.setRequestURI("/ctx/login/oauth2/code/" + REGISTRATION_ID);
+        request.getSession(true).setAttribute(OAuth2ConsentControllerAdvice.PENDING_LAUNCH_PATH_SESSION_KEY, "/ctx/app/launch");
+        OAuth2AuthorizationException exception = new OAuth2AuthorizationException(new OAuth2Error("invalid_grant"));
+
+        advice.handleOAuth2AuthorizationException(request, exception);
+
+        assertEquals("/ctx/app/launch",
+                request.getSession().getAttribute(OAuth2ConsentControllerAdvice.PENDING_LAUNCH_PATH_SESSION_KEY));
     }
 
     @Test

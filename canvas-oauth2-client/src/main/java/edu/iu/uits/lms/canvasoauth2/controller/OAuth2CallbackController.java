@@ -113,11 +113,13 @@ public class OAuth2CallbackController {
 
         log.info("Canvas OAuth2 account connected; returning user to {}", returnUrl);
 
-        // No intermediate "you're connected" confirmation page - Canvas's own Authorize button
-        // already put the browser in the top-level browsing context (the "Connect your Canvas
-        // account" link on connectCanvas.html that started this trip is itself target="_top", and
-        // Canvas's own consent screen runs top-level too), so a plain redirect here lands the user
-        // directly on returnUrl with no iframe-escape trick needed at this point in the flow.
+        // No intermediate "you're connected" confirmation page. Note the whole consent round-trip runs
+        // inside the tool's Canvas iframe (the "Connect your Canvas account" link on connectCanvas.html
+        // has no target, and Canvas's authorize page renders in-frame), so this redirect happens
+        // in-frame too. That's what we want for the captured launch path. The Canvas-URL fallbacks,
+        // though, load a full copy of Canvas inside the frame (double course navigation) - which is why
+        // OAuth2ConsentControllerAdvice remembers the launch path on every non-callback path into the
+        // consent flow, so those fallbacks are only reached when the session didn't survive the trip.
         return new ModelAndView("redirect:" + returnUrl);
     }
 

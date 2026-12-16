@@ -2,6 +2,7 @@
 
 See inside the individual projects for details
 
+* [AFTs (automated functional tests)](afts/README.md)
 * [Canvas Services](canvas-services/README.md)
 * [Common Configuration](common-configuration/README.md)
 * [Email Services](email-services/README.md)

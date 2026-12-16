@@ -1,0 +1,9 @@
+afts:
+  base-url: https://canvas.example.edu
+  password: secret
+  role-map:
+    "[TA5]": user5
+    "[1 course instructor]": user4
+  canvas:
+    sites:
+      "[course a]": { course-id: "123", name: "Course A", app: demo, section-id: "456" }

@@ -58,15 +58,41 @@ public class AftsProperties {
     private boolean headless;
     private int windowWidth = 1400;
     private int windowHeight = 1400;
+    /** How long this client waits for the Grid to answer one command */
     private int readTimeoutSeconds = 120;
+    /**
+     * How long the browser waits for a page to load. Keep it below {@link #readTimeoutSeconds}, so a page that never
+     * loads fails as a page-load timeout instead of a bare client {@code TimeoutException}.
+     */
+    private int pageLoadTimeoutSeconds = 90;
     /** Default for the explicit waits in the page helpers */
     private int waitTimeoutSeconds = 20;
+
+    /**
+     * Proxy the browser uses to reach the app under test, passed as the WebDriver proxy capability (browsers on a
+     * Grid node don't reliably honor http_proxy/https_proxy). Unset (the default) leaves the browser's own setting.
+     */
+    private ProxySettings proxy = new ProxySettings();
 
     /** Shared password for all test users (usually from Vault) */
     private String password;
 
     /** Role name used in the feature files -> login id. Bracket keys ("[TA5]") to keep case and spaces. */
     private Map<String, String> roleMap = new HashMap<>();
+
+    /**
+     * {@code afts.proxy.*}. As environment variables: {@code AFTS_PROXY_HTTP}, {@code AFTS_PROXY_HTTPS} and
+     * {@code AFTS_PROXY_NOPROXY}.
+     */
+    @Data
+    public static class ProxySettings {
+        /** Proxy for http URLs, as host:port (a leading scheme such as http:// is ignored) */
+        private String http;
+        /** Proxy for https URLs, as host:port (a leading scheme such as http:// is ignored) */
+        private String https;
+        /** Comma-separated hosts or domains that skip the proxy, e.g. localhost,.iu.edu */
+        private String noProxy;
+    }
 
     public enum DriverMode {
         /** A browser on this machine. Selenium Manager finds or downloads the driver (and the browser, if missing). */

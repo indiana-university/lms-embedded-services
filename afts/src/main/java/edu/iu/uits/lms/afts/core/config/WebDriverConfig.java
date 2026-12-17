@@ -35,6 +35,7 @@ package edu.iu.uits.lms.afts.core.config;
 
 import lombok.extern.slf4j.Slf4j;
 import org.openqa.selenium.Dimension;
+import org.openqa.selenium.Proxy;
 import org.openqa.selenium.SessionNotCreatedException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.chrome.ChromeDriver;
@@ -50,6 +51,7 @@ import org.openqa.selenium.remote.http.jdk.ConnectionException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Scope;
+import org.springframework.util.StringUtils;
 
 import java.net.ConnectException;
 import java.net.URI;
@@ -70,6 +72,11 @@ public class WebDriverConfig {
         this.props = props;
         log.info("Starting Cucumber with {} ({} driver, headless: {}), pointing at {}",
                 props.getBrowser(), props.getDriverMode(), props.isHeadless(), props.getBaseUrl());
+        if (props.getPageLoadTimeoutSeconds() >= props.getReadTimeoutSeconds()) {
+            log.warn("afts.page-load-timeout-seconds ({}) is not below afts.read-timeout-seconds ({}): a page that never"
+                    + " loads will fail as a bare client TimeoutException", props.getPageLoadTimeoutSeconds(),
+                    props.getReadTimeoutSeconds());
+        }
     }
 
     @Bean(destroyMethod = "")
@@ -78,6 +85,13 @@ public class WebDriverConfig {
         AbstractDriverOptions<?> options = AftsProperties.BROWSER_CHROME.equalsIgnoreCase(props.getBrowser())
                 ? chromeOptions()
                 : firefoxOptions();
+        options.setPageLoadTimeout(Duration.ofSeconds(props.getPageLoadTimeoutSeconds()));
+        Proxy proxy = browserProxy(props.getProxy());
+        if (proxy != null) {
+            log.info("Browser proxy: http={}, https={}, no proxy for {}", proxy.getHttpProxy(), proxy.getSslProxy(),
+                    proxy.getNoProxy());
+            options.setProxy(proxy);
+        }
 
         RemoteWebDriver driver = props.getDriverMode() == AftsProperties.DriverMode.REMOTE
                 ? remoteDriver(options)
@@ -108,6 +122,38 @@ public class WebDriverConfig {
             }
             throw e;
         }
+    }
+
+    /**
+     * The WebDriver proxy capability for {@code afts.proxy.*}, or null when neither an http nor an https proxy is set.
+     * Chromedriver and geckodriver turn it into the browser's own proxy settings, which (unlike http_proxy/https_proxy
+     * in the node's environment) the browser always honors.
+     */
+    static Proxy browserProxy(AftsProperties.ProxySettings settings) {
+        String http = hostAndPort(settings.getHttp());
+        String https = hostAndPort(settings.getHttps());
+        if (http == null && https == null) {
+            return null;
+        }
+        Proxy proxy = new Proxy().setProxyType(Proxy.ProxyType.MANUAL);
+        if (http != null) {
+            proxy.setHttpProxy(http);
+        }
+        if (https != null) {
+            proxy.setSslProxy(https);
+        }
+        if (StringUtils.hasText(settings.getNoProxy())) {
+            proxy.setNoProxy(settings.getNoProxy().trim());
+        }
+        return proxy;
+    }
+
+    /** "http://host:8080/" -> "host:8080"; blank -> null. WebDriver wants host:port, proxy env vars carry a scheme. */
+    private static String hostAndPort(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        return value.trim().replaceFirst("^[A-Za-z][A-Za-z0-9+.-]*://", "").replaceFirst("/+$", "");
     }
 
     private static boolean isConnectionFailure(Throwable e) {

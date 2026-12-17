@@ -40,7 +40,7 @@ the tool's `@SpringBootApplication` would otherwise component-scan the AFT pages
    ```
    `spring.config.name=afts` reads `afts.yml`, which keeps the AFT settings apart from the tool's `application.yml`.
    There is no `@EnableAutoConfiguration`: the tool's classpath (JPA, Redis, ...) would otherwise auto-configure.
-3. **Suite**: a JUnit `@Suite @IncludeEngines("cucumber") @SelectClasspathResource("afts/features")` class, with a
+3. **Suite**: a JUnit `@Suite @IncludeEngines("cucumber") @SelectPackages("afts.features")` class, with a
    name surefire doesn't pick up by default (not `*Test`/`*Tests`).
 4. **`junit-platform.properties`**: `cucumber.glue=edu.iu.uits.lms.afts.core,edu.iu.uits.lms.afts.canvas,edu.iu.uits.lms.afts.mytool`
    plus the report plugins you want.
@@ -68,6 +68,11 @@ afts:
   browser: firefox            # or chrome
   headless: false
   wait-timeout-seconds: 20
+  page-load-timeout-seconds: 90   # keep below read-timeout-seconds (120)
+  proxy:                      # unset by default; the browser then uses its own setting
+    http: http://proxy.example.edu:8080    # host:port, a scheme is ignored
+    https: http://proxy.example.edu:8443
+    no-proxy: localhost,.iu.edu
   role-map:                   # role used in the features -> login id; bracket keys keep case/spaces
     "[instructor1]": cqafts1
   canvas:
@@ -95,6 +100,18 @@ mvn test -P afts -D afts.driver-mode=remote
 ```
 
 and watch it at http://localhost:7900/?autoconnect=1&resize=scale&password=secret.
+
+### Proxy
+
+When the browser can only reach the app through a proxy (as on the self-hosted GitHub runners), set `afts.proxy.*`.
+It is passed to the browser as the WebDriver proxy capability, which Chrome and Firefox always honor; `http_proxy` /
+`https_proxy` in a Grid node's environment are not reliably picked up. As environment variables: `AFTS_PROXY_HTTP`,
+`AFTS_PROXY_HTTPS` and `AFTS_PROXY_NOPROXY` (not `..._NO_PROXY`, which Spring would read as `afts.proxy.no.proxy`).
+The shared GitHub workflow sets these from its `http_proxy`/`https_proxy` inputs.
+
+A browser that can't reach the app hangs on its first page. With `afts.page-load-timeout-seconds` below
+`afts.read-timeout-seconds` that fails as a page-load timeout rather than a bare `java.util.concurrent.TimeoutException`
+from the Grid client.
 
 ## Debugging
 
